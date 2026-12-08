@@ -1,4 +1,4 @@
-"""Day 4. These FAIL (NotImplementedError) until it is written src/urlphish/splits.py."""
+"""Tests for de-duplication and the domain-grouped split."""
 
 import pandas as pd
 

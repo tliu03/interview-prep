@@ -2,14 +2,14 @@
 
 Module map:
 
-    config.py    PRE-WRITTEN  paths, random seed, column names
-    data.py      PRE-WRITTEN  load the CSV and turn the label into `is_phish`
-    features.py  YOU WRITE    turn a URL string into numbers
-    metrics.py   YOU WRITE    precision / recall / TPR-at-FPR, written by hand
-    splits.py    YOU WRITE    de-duplicate and split without leaking domains
-    models.py    YOU WRITE    baseline + main model
-    evaluate.py  YOU WRITE    error analysis and the "shortcut" ablation
-    cli.py       PRE-WRITTEN  glue that runs the whole pipeline end to end
+    config.py    paths, random seed, column names
+    data.py      download the CSV at run time; load it and turn the label into `is_phish`
+    features.py  URL string -> numeric features
+    metrics.py   precision / recall / F1 / FPR / ROC-AUC / TPR-at-FPR / bootstrap CI, by hand
+    splits.py    de-duplicate and split by domain without leakage
+    models.py    logistic-regression baseline, gradient-boosting model, threshold choice
+    evaluate.py  metrics table, confusion matrix, worst errors, shortcut ablation
+    cli.py       runs the whole pipeline end to end
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

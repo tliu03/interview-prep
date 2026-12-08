@@ -1,29 +1,28 @@
-"""De-duplication and train/test splitting. YOU WRITE THIS FILE (Day 4).
+"""De-duplication and a domain-grouped train/test split.
 
-The big idea: your test score is only honest if the test set looks like data
-the model has NEVER seen. Duplicates and shared domains between train and test
-make the score look better than it really is. This is called data leakage and
-it is a favourite interview topic.
+A test score is only honest if the test set looks like data the model has never
+seen. Exact duplicates and shared domains across train and test leak
+information, so both are removed here.
 """
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from . import config
 
 
 def dedupe_urls(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop rows whose `url` text is an exact duplicate; keep the first one. Return a new DataFrame.
+    """Drop duplicate URLs and return a new, re-indexed DataFrame.
 
-    Also: if the SAME url appears with different labels, drop ALL copies of it
-    (the label is contradictory, so we cannot trust it). Reset the index.
-
-    TODO(Teresa): implement.
-    Hints: df.duplicated(subset=...), df.groupby(...)["is_phish"].nunique().
-    Print (in your notebook, not here) how many rows you dropped; you will report it.
+    A URL that appears with conflicting labels is dropped entirely (the label
+    cannot be trusted). Otherwise the first copy is kept.
     """
-    raise NotImplementedError("TODO(Teresa): dedupe_urls")
+    nlabels = df.groupby(config.URL_OUT_COL)[config.TARGET_COL].transform("nunique")
+    out = df[nlabels == 1]
+    out = out.drop_duplicates(subset=config.URL_OUT_COL, keep="first")
+    return out.reset_index(drop=True)
 
 
 def grouped_train_test_split(
@@ -31,20 +30,20 @@ def grouped_train_test_split(
     test_size: float = config.TEST_SIZE,
     seed: int = config.RANDOM_SEED,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Split into (train_df, test_df) so that NO domain appears in both.
+    """Split into ``(train_df, test_df)`` so no domain appears in both.
 
-    Requirements (the tests check these):
-    - Rows with the same value in the `domain` column go entirely to train or entirely to test.
-    - The test set has roughly `test_size` of the rows (within a few percent is fine).
-    - Same seed -> same split.
-    - Both outputs keep all original columns.
-
-    TODO(Teresa): implement. Two ways: (a) sklearn.model_selection.GroupShuffleSplit,
-    (b) shuffle the unique domains yourself with a seeded numpy generator and
-    assign them to test until you reach test_size. Either is fine - (b) is a
-    nice thing to explain. Be ready to say why a plain random split can leak.
-    Tip for (b): convert the unique domains to a plain numpy array / list before
-    shuffling (pandas string arrays give a warning with rng.shuffle).
-    Search: "GroupShuffleSplit sklearn example".
+    The unique domains are shuffled with a seeded numpy generator and added to
+    the test set until it holds about ``test_size`` of the rows. A row with an
+    empty domain is grouped by its URL instead. Same seed gives the same split.
     """
-    raise NotImplementedError("TODO(Teresa): grouped_train_test_split")
+    key = df[config.DOMAIN_OUT_COL].where(df[config.DOMAIN_OUT_COL].astype(str) != "", df[config.URL_OUT_COL])
+    sizes = key.value_counts()
+    domains = np.array(sorted(sizes.index.tolist()))
+    rng = np.random.default_rng(seed)
+    rng.shuffle(domains)
+    target = test_size * len(df)
+    counts = sizes.reindex(domains).to_numpy()
+    n_test_domains = int(np.searchsorted(np.cumsum(counts), target, side="left")) + 1
+    test_domains = set(domains[:n_test_domains].tolist())
+    is_test = key.isin(test_domains).to_numpy()
+    return df[~is_test].reset_index(drop=True), df[is_test].reset_index(drop=True)

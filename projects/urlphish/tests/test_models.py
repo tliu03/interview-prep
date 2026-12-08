@@ -1,4 +1,4 @@
-"""Day 4-5. These FAIL (NotImplementedError) until it is written models.py / evaluate.py / metrics.py."""
+"""Tests for the models, threshold choice and evaluation helpers."""
 
 import numpy as np
 import pandas as pd

@@ -16,3 +16,5 @@ data/*.zip
 .DS_Store
 .vscode/
 .idea/
+# Run output
+reports/results.json

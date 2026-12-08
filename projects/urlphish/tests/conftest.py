@@ -1,4 +1,4 @@
-"""Shared pytest fixtures. PRE-WRITTEN."""
+"""Shared pytest fixtures."""
 
 import pandas as pd
 import pytest
@@ -8,7 +8,7 @@ from urlphish import config, data
 
 @pytest.fixture(scope="session")
 def sample_df() -> pd.DataFrame:
-    """The tiny made-up dataset (60 rows, half phishing) loaded through YOUR pipeline's loader."""
+    """The tiny made-up dataset (60 rows, half phishing) loaded through the pipeline's loader."""
     return data.load_dataset(config.SAMPLE_CSV)
 
 

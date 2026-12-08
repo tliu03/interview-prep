@@ -1,2 +1,3 @@
-Put small helper scripts here if you need them (for example `make_plots.py` that
-reads `reports/results.json` and saves figures to `reports/figures/`).
+# scripts/
+
+Small helper scripts go here if needed. The dataset download is built into the package: `python -m urlphish --download`.

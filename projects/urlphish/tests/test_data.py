@@ -1,4 +1,4 @@
-"""Tests for the PRE-WRITTEN loader. These should PASS from day one."""
+"""Tests for the dataset loader and downloader."""
 
 import pytest
 
@@ -32,3 +32,15 @@ def test_missing_file_gives_helpful_error(tmp_path):
 def test_max_rows(sample_df):
     small = data.load_dataset(config.SAMPLE_CSV, max_rows=5)
     assert len(small) == 5
+
+
+def test_download_dataset_copies_once_and_skips_existing(tmp_path):
+    source = tmp_path / "source.csv"
+    source.write_text("URL,label\nhttps://a.example,1\n")
+    dest = tmp_path / "nested" / "phiusiil.csv"
+    got = data.download_dataset(dest, url=source.as_uri())
+    assert got == dest and dest.read_text() == source.read_text()
+    assert not dest.with_suffix(".csv.part").exists()
+    source.write_text("changed")
+    data.download_dataset(dest, url=source.as_uri())  # already present: not fetched again
+    assert dest.read_text().startswith("URL,label")

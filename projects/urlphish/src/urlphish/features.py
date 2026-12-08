@@ -1,21 +1,20 @@
-"""URL -> numbers. YOU WRITE THIS FILE (Day 2).
+"""URL string -> numeric features.
 
-Why by hand and not with a library? Because writing these functions is the
-part of the project that shows you can program (string handling, edge cases,
-tests), and because you will be asked "what features did you use and why?".
-
-Rules:
-- Only use the URL string. No downloading pages, no external lookups.
-- Standard library (`urllib.parse`, `math`, `collections`) plus pandas is enough.
-- Every function must handle weird input without crashing (empty string,
-  missing scheme, IP address host, very long URL).
+Everything here uses only the URL text: no page downloads, no lookups. The
+functions never raise on odd input (empty string, missing scheme, IP host,
+very long URL); they fall back to empty or zero values instead.
 """
 
 from __future__ import annotations
 
+import ipaddress
+import math
+from collections import Counter
+from urllib.parse import parse_qsl, urlsplit
+
 import pandas as pd
 
-# The features the tests check for. You may ADD more, but keep these names.
+# Features the tests rely on. More are added in url_features().
 REQUIRED_FEATURES = [
     "url_length",
     "host_length",
@@ -34,90 +33,134 @@ REQUIRED_FEATURES = [
 
 
 def normalize_url(url: str, strip_scheme_and_www: bool = False) -> str:
-    """Return the URL as-is, or (if asked) without the leading scheme and "www.".
+    """Return the URL unchanged, or without a leading scheme and ``www.``.
 
-    "https://www.example.com/a" -> "example.com/a" when strip_scheme_and_www=True.
-
-    This exists for the ablation on Day 6: remove the easy shortcut and see how
-    much worse the model gets. Keep it simple and predictable.
-
-    TODO(Teresa): implement.
-    Hints: str.lower(), str.startswith(), slicing. Handle "http://", "https://"
-    and URLs that have no scheme at all. Search: "python remove prefix from string".
+    ``https://www.example.com/a`` -> ``example.com/a`` when
+    ``strip_scheme_and_www`` is True. Used for the shortcut ablation.
     """
-    raise NotImplementedError("TODO(Teresa): normalize_url")
+    if not strip_scheme_and_www:
+        return url
+    out = url
+    lowered = out.lower()
+    for prefix in ("https://", "http://"):
+        if lowered.startswith(prefix):
+            out = out[len(prefix):]
+            break
+    if out.lower().startswith("www."):
+        out = out[4:]
+    return out
+
+
+def _split(url: str):
+    """urlsplit that also finds the host when the scheme is missing."""
+    text = url.strip()
+    if "://" not in text:
+        text = "//" + text
+    try:
+        return urlsplit(text)
+    except ValueError:  # e.g. an unbalanced "[" in an IPv6 host
+        return urlsplit("")
 
 
 def extract_host(url: str) -> str:
-    """Return the host name of a URL in lower case, without port or credentials.
+    """Lower-case host name, without port or user credentials.
 
-    "https://User@Sub.Example.com:8080/a?b=1" -> "sub.example.com"
-    "example.com/path" (no scheme)             -> "example.com"
-    ""                                          -> ""
-
-    TODO(Teresa): implement.
-    Hints: urllib.parse.urlsplit. Careful: urlsplit only finds the host if the
-    URL has "//" in front of it - think about what to do when there is no scheme.
-    Search: "python urllib.parse urlsplit hostname".
+    ``https://User@Sub.Example.com:8080/a?b=1`` -> ``sub.example.com``;
+    ``example.com/path`` -> ``example.com``; ``""`` -> ``""``.
     """
-    raise NotImplementedError("TODO(Teresa): extract_host")
+    try:
+        host = _split(url).hostname
+    except ValueError:
+        host = None
+    return host or ""
 
 
 def shannon_entropy(text: str) -> float:
-    """Shannon entropy of the characters in `text`, in bits.
+    """Shannon entropy of the characters of ``text`` in bits.
 
-    H = - sum_c p(c) * log2 p(c), where p(c) is the fraction of characters equal to c.
-    "aaaa" -> 0.0,  "ab" -> 1.0,  "" -> 0.0
-
-    Random-looking host names (typical of generated phishing domains) tend to
-    have higher entropy. You must be able to explain this formula in an interview.
-
-    TODO(Teresa): implement.
-    Hints: collections.Counter, math.log2. Search: "shannon entropy of a string python".
+    H = -sum_c p(c) * log2 p(c). ``"aaaa"`` -> 0.0, ``"ab"`` -> 1.0, ``""`` -> 0.0.
+    Random-looking host names tend to have higher entropy.
     """
-    raise NotImplementedError("TODO(Teresa): shannon_entropy")
+    if not text:
+        return 0.0
+    n = len(text)
+    return -sum((c / n) * math.log2(c / n) for c in Counter(text).values())
+
+
+def _is_ipv4(host: str) -> bool:
+    try:
+        ipaddress.IPv4Address(host)
+        return True
+    except ValueError:
+        return False
 
 
 def url_features(url: str) -> dict[str, float]:
-    """Compute all features for ONE url and return {feature_name: value}.
+    """All features for one URL as ``{name: value}``.
 
-    Must contain at least every name in REQUIRED_FEATURES. Definitions
-    (write these down in your README too):
-        url_length         number of characters in the whole URL
-        host_length        number of characters in the host
-        num_dots           number of "." in the whole URL
-        num_hyphens        number of "-" in the whole URL
-        num_digits         number of digit characters in the whole URL
+    Definitions:
+        url_length         characters in the whole URL
+        host_length        characters in the host
+        num_dots           "." in the whole URL
+        num_hyphens        "-" in the whole URL
+        num_digits         digit characters in the whole URL
         num_special_chars  characters that are not letters, digits, "." or "-"
-        num_subdomains     number of labels in the host minus 2, never below 0
-                           ("a.b.example.com" -> 2, "example.com" -> 0)
-        has_at_symbol      1 if "@" is in the URL else 0
-        host_is_ip         1 if the host is a dotted IPv4 address like 192.168.0.1 else 0
-        uses_https         1 if the URL starts with "https://" else 0
-        path_depth         number of non-empty "/"-separated parts in the path
-        num_query_params   number of key=value pairs after "?"
-        host_entropy       shannon_entropy(host)
-
-    All values should be numbers (int/float/bool is fine).
-
-    TODO(Teresa): implement, using extract_host and shannon_entropy.
-    Hints: urllib.parse.urlsplit / parse_qsl, ipaddress.ip_address (or a regex)
-    for the IP check. Think about URLs without a scheme.
+        num_subdomains     host labels minus 2, never below 0 (0 for an IP host)
+        has_at_symbol      1 if "@" is in the URL
+        host_is_ip         1 if the host is a dotted IPv4 address
+        uses_https         1 if the URL starts with "https://"
+        path_depth         non-empty "/"-separated parts of the path
+        num_query_params   key=value pairs after "?"
+        host_entropy       Shannon entropy of the host
+    plus: digit_ratio, letter_ratio, host_digit_count, tld_length, longest_label,
+    path_length, query_length, has_port, has_www, num_slashes_in_path_chars.
     """
-    raise NotImplementedError("TODO(Teresa): url_features")
+    url = url if isinstance(url, str) else ""
+    parts = _split(url)
+    host = extract_host(url)
+    is_ip = _is_ipv4(host)
+    labels = [l for l in host.split(".") if l] if host else []
+    path = parts.path or ""
+    n = len(url)
+    digits = sum(c.isdigit() for c in url)
+    letters = sum(c.isalpha() for c in url)
+    try:
+        has_port = int(parts.port is not None)
+    except ValueError:
+        has_port = 1  # a port field that does not parse is itself unusual
+    return {
+        "url_length": n,
+        "host_length": len(host),
+        "num_dots": url.count("."),
+        "num_hyphens": url.count("-"),
+        "num_digits": digits,
+        "num_special_chars": sum(not (c.isalnum() or c in ".-") for c in url),
+        "num_subdomains": 0 if (is_ip or not labels) else max(len(labels) - 2, 0),
+        "has_at_symbol": int("@" in url),
+        "host_is_ip": int(is_ip),
+        "uses_https": int(url.lower().startswith("https://")),
+        "path_depth": sum(1 for p in path.split("/") if p),
+        "num_query_params": len(parse_qsl(parts.query or "", keep_blank_values=True)),
+        "host_entropy": shannon_entropy(host),
+        "digit_ratio": digits / n if n else 0.0,
+        "letter_ratio": letters / n if n else 0.0,
+        "host_digit_count": sum(c.isdigit() for c in host),
+        "tld_length": 0 if (is_ip or len(labels) < 2) else len(labels[-1]),
+        "longest_label": max((len(l) for l in labels), default=0),
+        "path_length": len(path),
+        "query_length": len(parts.query or ""),
+        "has_port": has_port,
+        "has_www": int(host.startswith("www.")),
+        "num_slashes_in_path_chars": path.count("/"),
+    }
 
 
 def build_feature_matrix(urls, strip_scheme_and_www: bool = False) -> pd.DataFrame:
-    """Turn a list / Series of URLs into a DataFrame, one row per URL.
+    """One row of features per URL, in the order given.
 
-    - Columns = feature names from url_features (same order every time).
-    - Row i corresponds to urls[i] (keep the order!).
-    - If strip_scheme_and_www is True, first pass each URL through
-      normalize_url(..., strip_scheme_and_www=True) and then compute the features.
-      Note that `uses_https` will then be useless (constant 0) - why? Mention it in your write-up.
-
-    TODO(Teresa): implement.
-    Hints: pd.DataFrame([...list of dicts...]). Do not use .apply row by row on
-    235k rows if it is too slow; a list comprehension is usually fast enough.
+    With ``strip_scheme_and_www=True`` each URL goes through ``normalize_url``
+    first. ``uses_https`` and ``has_www`` then become constant 0, because the
+    prefix they look at has been removed.
     """
-    raise NotImplementedError("TODO(Teresa): build_feature_matrix")
+    rows = [url_features(normalize_url(u, strip_scheme_and_www)) for u in list(urls)]
+    return pd.DataFrame(rows, columns=list(url_features("").keys()))

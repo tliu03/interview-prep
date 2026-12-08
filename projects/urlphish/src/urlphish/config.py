@@ -1,4 +1,4 @@
-"""Project-wide constants. PRE-WRITTEN (you may change values, but note why)."""
+"""Project-wide constants: paths, seed, column names."""
 
 from pathlib import Path
 
@@ -11,7 +11,7 @@ FIGURES_DIR = REPORTS_DIR / "figures"
 DEFAULT_CSV = DATA_DIR / "phiusiil.csv"
 SAMPLE_CSV = ROOT / "tests" / "fixtures" / "sample_urls.csv"
 
-# Always use the same seed so your numbers can be reproduced.
+# Always use the same seed so the numbers can be reproduced.
 RANDOM_SEED = 42
 
 # Column names in the UCI file.

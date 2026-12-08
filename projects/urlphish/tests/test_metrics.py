@@ -1,7 +1,4 @@
-"""Day 3. These FAIL (NotImplementedError) until it is written src/urlphish/metrics.py.
-
-sklearn is used HERE to cross-check your hand-written code.
-"""
+"""Tests for the hand-written metrics. sklearn is used here only to cross-check them."""
 
 import numpy as np
 import pytest
@@ -81,3 +78,14 @@ def test_bootstrap_ci_brackets_the_point_estimate():
     assert hi - lo < 0.2
     # same seed -> same interval
     assert metrics.bootstrap_ci(y_true, scores, auc, n_boot=100, seed=0) == (lo, hi)
+
+
+def test_roc_auc_matches_sklearn_including_ties():
+    rng = np.random.default_rng(3)
+    y_true = rng.integers(0, 2, 800)
+    scores = np.round(rng.normal(loc=y_true * 0.8, scale=1.0), 1)  # rounding creates ties
+    assert metrics.roc_auc(y_true, scores) == pytest.approx(skm.roc_auc_score(y_true, scores))
+
+
+def test_roc_auc_single_class_is_half():
+    assert metrics.roc_auc([1, 1, 1], [0.1, 0.5, 0.9]) == 0.5

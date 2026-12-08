@@ -1,4 +1,4 @@
-"""Day 2. These FAIL (NotImplementedError) until it is written src/urlphish/features.py."""
+"""Tests for URL feature extraction."""
 
 import math
 

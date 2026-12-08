@@ -1,97 +1,84 @@
-# urlphish — a phishing-URL detector (learning project)
+# urlphish: a phishing-URL detector
 
-A small, testable Python + scikit-learn project: given only a URL string, decide whether it is phishing.
+I built an end-to-end machine-learning pipeline that decides whether a URL is phishing using **only the URL string**. It extracts features by hand, splits the data so that no domain appears in two splits, trains a logistic-regression baseline and a gradient-boosting model, picks the decision threshold on a validation split, and reports precision, recall, F1, ROC-AUC, TPR at 1% false-positive rate and a confusion matrix on a held-out test split. It also measures how much the result depends on a prefix shortcut in the dataset. It is a learning project, not a production mail filter.
 
-Work in progress. The package layout, data loader, CLI and pytest tests are in place. The core functions (features, metrics, splits, models, evaluation) are still being written; until then `pytest` fails with `NotImplementedError: TODO(Teresa): ...`, which is expected.
+## What I did
 
-## Why this project
+- **Features from the URL text only** (`features.py`): 23 features such as URL and host length, dots, hyphens, digits, special characters, subdomain count, `@`, IP host, `https`, path depth, query parameters and the Shannon entropy of the host. No page content and no lookups, because a mail filter often has only the URL.
+- **Metrics written by hand** (`metrics.py`): confusion counts, precision, recall, F1, false-positive rate, ROC-AUC (rank statistic), TPR at a fixed FPR (one sort plus cumulative sums), and a bootstrap confidence interval. The tests check them against `scikit-learn`.
+- **No leakage** (`splits.py`): exact duplicate URLs are dropped, and a URL that appears with conflicting labels is dropped entirely. The split is by domain, so no domain is in more than one of train, validation and test.
+- **Two models** (`models.py`): standardised logistic regression as the baseline, and `HistGradientBoostingClassifier` as the stronger model.
+- **Threshold chosen on validation** (`models.choose_threshold`): the smallest threshold with a false-positive rate of at most 1% on the validation split. It is then frozen and applied once to the test split.
+- **Shortcut ablation** (`evaluate.shortcut_ablation`): retrain with the scheme and `www.` removed from every URL.
 
-It is meant to close two resume gaps at once:
+## Dataset (downloaded at run time, never committed)
 
-- a finished Python project a recruiter can open (code, tests, a results table);
-- a security-flavored machine-learning example (classification, a baseline, honest metrics, a known dataset shortcut).
+- **Name:** PhiUSIIL Phishing URL (Website) Dataset, UCI Machine Learning Repository, [dataset 967](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset). I read these details on the UCI page: 235,795 URLs (134,850 legitimate, 100,945 phishing), donated 3/3/2024, license **CC BY 4.0**.
+- **Citation (as given by UCI):** Prasad, A. & Chandra, S. (2024). PhiUSIIL Phishing URL (Website) [Dataset]. UCI Machine Learning Repository. https://doi.org/10.1016/j.cose.2023.103545
+- **Label coding:** in the raw file `label = 1` is legitimate and `label = 0` is phishing. `data.py` flips this into `is_phish` (1 = phishing). I only use the `URL` and `Domain` columns; the page-content columns are not used.
+- The CSV (about 55 MB) is git-ignored. `python -m urlphish --download` fetches it from `https://archive.ics.uci.edu/static/public/967/data.csv` into `data/phiusiil.csv`.
 
-It is meant as a finished Python project (code, tests, a results table) and a security-flavored ML example.
+## Setup and run
 
-## Dataset
-
-- **Name:** PhiUSIIL Phishing URL (Website) Dataset, [UCI ML Repository id 967](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset)
-- **Size:** 235,795 URLs (134,850 labelled legitimate, 100,945 labelled phishing)
-- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) — you may use and share it, including in a public repo, if you keep the citation
-- **Citation:** Prasad, A., & Chandra, S. (2023). PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning. *Computers & Security*, 103545. https://doi.org/10.1016/j.cose.2023.103545
-
-The CSV is **not** in this repo (~56 MB). Download it yourself:
-
-```bash
-curl -L -o data/phiusiil.csv https://archive.ics.uci.edu/static/public/967/data.csv
-```
-
-Full column notes, and a known quirk of this file, are in [data/README.md](data/README.md). The model must use **only the URL string**. Do not use the precomputed page-content columns (`URLSimilarityIndex`, `LineOfCode`, `HasFavicon`, …): in a real mail filter you often only have the URL, and some of those columns almost give the answer away.
-
-**Label coding (easy to get backwards):** in the raw UCI file, `label = 1` is legitimate and `label = 0` is phishing. `src/urlphish/data.py` flips this into a column called `is_phish` where **1 = phishing** (the class we want to catch). Verify this yourself on Day 1.
-
-## Setup
-
-Python 3.10 or newer. From this folder:
+Python 3.10 or newer, from this folder:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e .
+
+pytest                                   # 51 tests, use a tiny made-up fixture, no download needed
+python -m urlphish --download            # fetch the dataset at run time (once)
+python -m urlphish                       # full run, writes reports/results.json (about 40 s on my iMac)
+python -m urlphish --max-rows 20000      # quick try on the first 20,000 rows
 ```
 
-## How to run
+Options: `--csv PATH`, `--out PATH`, `--bootstrap N` (95% intervals, default 200, 0 = off), `--no-ablation`.
 
-While the TODOs are still open, this will raise `NotImplementedError` naming the first function you still need to write:
+## Results (one full run, test split)
 
-```bash
-# unit tests (use a tiny made-up fixture; you do not need the 56 MB file)
-pytest
+After removing 425 duplicate or contradictory rows, 235,370 URLs remain. The domain-grouped split gives 150,636 train, 37,660 validation and 47,074 test URLs; 42.1% of the test URLs are phishing. Threshold rule: false-positive rate at most 1% on the validation split, frozen for the test split.
 
-# after your functions exist, a quick try on the first N rows of the real data
-python -m urlphish --csv data/phiusiil.csv --max-rows 20000
-
-# full run (writes reports/results.json)
-python -m urlphish --csv data/phiusiil.csv
-```
-
-`pytest` should start passing module by module as you implement Days 2–6. The pre-written loader tests in `tests/test_data.py` already pass on day one.
-
-## Project layout
-
-```
-src/urlphish/     Python package
-  config.py       paths, seed, column names          (pre-written)
-  data.py         load CSV, flip the label           (pre-written)
-  cli.py          end-to-end run                     (pre-written)
-  features.py     URL string → numbers               (to do, Day 2)
-  metrics.py      precision, recall, TPR@FPR, CI     (to do, Day 3)
-  splits.py       de-dupe, domain-grouped split      (to do, Day 4)
-  models.py       baseline + main model, threshold   (to do, Days 4–5)
-  evaluate.py     metrics table, errors, ablation    (to do, Days 5–6)
-tests/            pytest; they fail until the TODOs are implemented
-data/             download phiusiil.csv here; do not commit it
-notebooks/        optional exploration (see notebooks/README.md)
-reports/          results.json and figures you generate
-```
-
-## Results (TODO — fill this in after you finish)
-
-Do not invent numbers. Copy them from `reports/results.json` after a full run, and say how you measured them.
-
-| Model | Precision at chosen threshold | Recall | F1 | TPR at 1% FPR | 95% CI (which metric?) |
+| Model | Precision | Recall | F1 | ROC-AUC | TPR at 1% FPR |
 |---|---|---|---|---|---|
-| Baseline (logistic regression, or whatever you used) | [TO CONFIRM after you finish] | | | | |
-| Main model (random forest / hist. gradient boosting, or whatever you used) | [TO CONFIRM after you finish] | | | | |
-| Main model, features with `https` / `www.` stripped (ablation) | [TO CONFIRM after you finish] | | | | |
+| Logistic regression (baseline) | 0.9871 | 0.9956 | 0.9914 | 0.9983 | 0.9956 |
+| Gradient boosting (main) | 0.9870 | 0.9954 | 0.9911 | 0.9982 | 0.9954 |
 
-- Rows after de-duplication: [TO CONFIRM]
-- Train / validation / test sizes (domain-grouped split): [TO CONFIRM]
-- Threshold rule: chosen on the **validation** split so false-positive rate ≤ 1%, then frozen and reported on the test set.
-- What the model gets wrong, and why (from your error analysis): [TO CONFIRM]
-- How much the model leans on the `https://www.` shortcut (ablation finding): [TO CONFIRM]
-- Limits: this is a public research dataset, not live mail; results will not transfer to a real filter without retraining. A prefix shortcut in the file can inflate scores — report it rather than hiding it.
+95% bootstrap intervals (200 resamples of the test split): ROC-AUC 0.9979–0.9987 for the baseline and 0.9978–0.9986 for the main model; TPR at 1% FPR 0.9949–0.9965 and 0.9946–0.9963. The two models are indistinguishable here.
 
-## What this is not
+Confusion matrix on the test split (phishing = positive):
 
-This is not a production mail filter and it is not a paper reproduction of PhiUSIIL. It is a one-week learning project whose value is that **you** can explain every function, every metric, and every limitation.
+| Model | TP | FP | TN | FN |
+|---|---|---|---|---|
+| Logistic regression | 19,716 | 257 | 27,014 | 87 |
+| Gradient boosting | 19,711 | 260 | 27,011 | 92 |
+
+The test false-positive rates are 0.94% and 0.95%, so the validation-chosen threshold carried over.
+
+### The prefix shortcut
+
+In this file every one of the 134,850 legitimate URLs starts with `https://www.`, while only 48.7% of the phishing URLs start with `https://` and 41.7% contain `://www.` (I counted these on the downloaded file). A model can lean on that prefix. When I strip the scheme and `www.` from every URL and retrain the gradient-boosting model, TPR at 1% FPR falls from 0.995 to 0.701 (precision 0.983, recall 0.699 at the validation-chosen threshold). So most of the headline score comes from the prefix. I ran this ablation for the gradient-boosting model only. The 0.99+ numbers above should not be read as how well the model would do on real mail.
+
+### Limits
+
+- A public research dataset, not live traffic; I would expect the scores to drop on real data and I have not tested that.
+- Label quality was not audited.
+- Only URL-string features; no tuning of the gradient-boosting model; one run, one seed (42) and one split.
+- Not a production filter.
+
+## Layout
+
+```
+src/urlphish/
+  config.py      paths, seed, column names
+  data.py        download at run time, load, flip the label
+  features.py    URL string to numeric features
+  metrics.py     metrics written by hand
+  splits.py      de-duplication and domain-grouped split
+  models.py      baseline, main model, threshold choice
+  evaluate.py    metrics and confusion matrix, worst errors, shortcut ablation
+  cli.py         end-to-end run (python -m urlphish)
+tests/           pytest, on a small made-up fixture
+data/            the CSV is downloaded here and git-ignored
+reports/         results.json from a run (git-ignored)
+```
