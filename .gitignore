@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+data/*.csv
+venv/
+node_modules/
+*.parquet
+*.xlsx
+*.tar.gz
+*.zip
+.pytest_cache/
